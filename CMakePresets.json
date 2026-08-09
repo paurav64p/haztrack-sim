@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "sim",
+      "description": "Host build. Fast tests, virtual clock.",
+      "binaryDir": "${sourceDir}/build/sim",
+      "cacheVariables": { "TARGET_STM32": "OFF" }
+    },
+    {
+      "name": "stm32",
+      "description": "Cross-compiled bare-metal ARM binary for Renode.",
+      "binaryDir": "${sourceDir}/build/stm32",
+      "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake",
+      "cacheVariables": { "TARGET_STM32": "ON" }
+    }
+  ]
+}

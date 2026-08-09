@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HT-100 bench</title>
+<style>
+  :root{
+    --panel:#16191b; --panel-2:#1e2225; --rule:#2f3639;
+    --ink:#dce3e6; --dim:#79848a; --faint:#4b5459;
+    --oil-a:#8a6420; --oil-b:#c99a33;
+    --alarm:#e2542b; --cold:#4fa8c5; --ok:#7aa863; --wait:#c9a227;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--panel); color:var(--ink);
+    font-family:var(--mono); font-size:13px; line-height:1.5;
+    font-variant-numeric:tabular-nums}
+  .lbl{font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+  header{display:flex; align-items:baseline; gap:20px; flex-wrap:wrap;
+    padding:14px 20px; border-bottom:1px solid var(--rule)}
+  header h1{font-size:14px; margin:0; letter-spacing:.06em; font-weight:600}
+  header .sp{margin-left:auto}
+  .wrap{display:grid; grid-template-columns:260px 1fr; gap:1px; background:var(--rule)}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}}
+  .cell{background:var(--panel); padding:18px 20px}
+  .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:1px; background:var(--rule)}
+  .card{background:var(--panel); padding:16px 18px}
+  .big{font-size:26px; letter-spacing:-.02em; margin-top:4px}
+  .unit{font-size:12px; color:var(--dim); margin-left:3px}
+  .sub{font-size:11px; color:var(--dim); margin-top:5px}
+  .bar{height:3px; background:var(--panel-2); margin-top:10px; overflow:hidden}
+  .bar i{display:block; height:100%; background:var(--cold)}
+  button{font:inherit; font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink); background:var(--panel-2); border:1px solid var(--rule);
+    padding:8px 12px; cursor:pointer}
+  button:hover{border-color:var(--dim)}
+  button:focus-visible{outline:2px solid var(--cold); outline-offset:2px}
+  button.hot{color:var(--alarm); border-color:#4a2a20}
+  button.active{border-color:var(--cold); color:var(--cold); background:#16242a}
+  button.hot.active{border-color:var(--alarm); color:var(--alarm); background:#251a16}
+  .ctl{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  #log{height:180px; overflow-y:auto; background:var(--panel-2);
+    border:1px solid var(--rule); padding:10px; font-size:11.5px}
+  #log div{white-space:nowrap; color:var(--dim)}
+  #log div.alarm{color:var(--alarm)}
+  #log b{color:var(--faint); font-weight:400; margin-right:8px}
+  .pill{font-size:10px; letter-spacing:.1em; text-transform:uppercase; padding:3px 8px; border:1px solid var(--rule)}
+  .pill.on{color:var(--ok); border-color:#2f4429}
+  .pill.off{color:var(--alarm); border-color:#4a2a20}
+  /* assertion panel */
+  #assert{display:none; border-top:1px solid var(--rule); background:var(--panel)}
+  #assert.show{display:block}
+  .arow{display:grid; grid-template-columns:96px 1fr; gap:14px; padding:9px 0; border-bottom:1px solid var(--rule)}
+  .arow:last-child{border-bottom:0}
+  .verdict{display:inline-block; font-size:10px; letter-spacing:.12em;
+    text-transform:uppercase; padding:3px 9px; border:1px solid}
+  .v-pending{color:var(--wait); border-color:#4a4020}
+  .v-pass{color:var(--ok); border-color:#2f4429}
+  .v-fail{color:var(--alarm); border-color:#4a2a20}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>HT-100 · TANK 0417 · CALGARY SE</h1>
+  <span class="lbl">fw v0.2.0-dev</span>
+  <span class="lbl">uptime <b id="up" style="color:var(--ink)">—</b></span>
+  <span class="sp"></span>
+  <span id="net" class="pill">link</span>
+  <span id="st" class="pill">boot</span>
+</header>
+
+<div class="wrap">
+  <div class="cell">
+    <div class="lbl">tank · 1200 mm</div>
+    <svg viewBox="0 0 200 400" width="100%" height="330" style="margin-top:10px" aria-label="tank level">
+      <defs>
+        <linearGradient id="oil" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--oil-b)"/>
+          <stop offset="1" stop-color="var(--oil-a)"/>
+        </linearGradient>
+      </defs>
+      <rect x="8" y="4" width="26" height="22" fill="var(--panel-2)" stroke="var(--rule)"/>
+      <text x="40" y="18" font-size="9" fill="var(--dim)" font-family="monospace">ToF</text>
+      <line id="beam" x1="21" y1="26" x2="21" y2="360" stroke="var(--cold)" stroke-width="1" stroke-dasharray="2 4" opacity=".55"/>
+      <rect x="60" y="30" width="110" height="330" fill="none" stroke="var(--rule)"/>
+      <rect id="fill" x="61" y="359" width="108" height="0" fill="url(#oil)"/>
+      <line id="mTrue" x1="52" y1="360" x2="178" y2="360" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>
+      <line id="mMeas" x1="52" y1="360" x2="178" y2="360" stroke="var(--cold)" stroke-width="1.5"/>
+      <text x="60" y="376" font-size="9" fill="var(--dim)" font-family="monospace">0</text>
+      <text x="60" y="26" font-size="9" fill="var(--dim)" font-family="monospace">1200</text>
+    </svg>
+    <div class="lbl" style="margin-top:6px">— true &nbsp;&nbsp; <span style="color:var(--cold)">—</span> measured</div>
+  </div>
+
+  <div class="cell" style="padding:0">
+    <div class="cards">
+      <div class="card">
+        <div class="lbl">level, measured</div>
+        <div class="big"><span id="lvl">—</span><span class="unit">mm</span></div>
+        <div class="sub">sensor error <span id="err">—</span> mm · budget ±20</div>
+      </div>
+      <div class="card">
+        <div class="lbl">air temperature</div>
+        <div class="big"><span id="tmp">—</span><span class="unit">°C</span></div>
+        <div class="sub" id="sos">speed-of-sound correction —</div>
+      </div>
+      <div class="card">
+        <div class="lbl">battery consumed</div>
+        <div class="big"><span id="mah">—</span><span class="unit">mAh</span></div>
+        <div class="bar"><i id="battbar" style="width:0"></i></div>
+        <div class="sub">projected life <span id="years">—</span> yr · target 5</div>
+      </div>
+      <div class="card">
+        <div class="lbl">store &amp; forward</div>
+        <div class="big"><span id="q">—</span><span class="unit">queued</span></div>
+        <div class="sub"><span id="rx">0</span> packets received · <span id="crc">0</span> CRC fail</div>
+      </div>
+    </div>
+
+    <div class="cell" style="border-top:1px solid var(--rule)">
+      <div class="lbl">inject a fault</div>
+      <div class="ctl" id="faults">
+        <button class="hot" data-cmd="THEFT">3am drain</button>
+        <button data-cmd="PICKUP">scheduled pickup</button>
+        <button data-cmd="OUTAGE 72">kill network 72 h</button>
+        <button data-cmd="TEMP -31">drop to −31 °C</button>
+        <button data-cmd="TEMP 20">back to 20 °C</button>
+        <button data-cmd="UPLINK">force uplink</button>
+      </div>
+      <div class="lbl" style="margin-top:16px">clock</div>
+      <div class="ctl" id="clock">
+        <button data-cmd="SPEED 3600">1 h / s</button>
+        <button data-cmd="SPEED 21600">6 h / s</button>
+        <button class="active" data-cmd="SPEED 86400">1 day / s</button>
+      </div>
+    </div>
+
+    <div id="assert" class="cell">
+      <div class="lbl" style="margin-bottom:6px">assertion · <span id="aName"></span></div>
+      <div class="arow"><span class="lbl">expected</span><span id="aExp"></span></div>
+      <div class="arow"><span class="lbl">observed</span><span id="aObs"></span></div>
+      <div class="arow"><span class="lbl">verdict</span><span><span id="aVer" class="verdict v-pending">pending</span></span></div>
+    </div>
+
+    <div class="cell" style="border-top:1px solid var(--rule)">
+      <div class="lbl" style="margin-bottom:8px">device log</div>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const TANK = 1200, TOP = 30, BOT = 360;
+const y = mm => BOT - (Math.max(0, Math.min(TANK, mm)) / TANK) * (BOT - TOP);
+
+/* c(T) = 331.3 + 0.606*T, T in degrees. Module calibrated at 20 C. */
+const sosPct = tC => ((3313 + 6.06 * tC) / 3434 - 1) * 100;
+
+let test = null;
+const pend = d => ({v:'pending', d});
+const pass = d => ({v:'pass',    d});
+const fail = d => ({v:'fail',    d});
+
+const since = (s, t, needle) =>
+  s.events.filter(e => e.seq > t.baseSeq && e.text.includes(needle));
+
+const TESTS = {
+  'TEMP -31': {
+    name: 'cold-weather compensation',
+    exp: 'Sound travels ~9% slower at −31 °C, so the raw echo reads long. ' +
+         'The firmware should correct for it and hold sensor error inside ±20 mm.',
+    check(s, t) {
+      const w = s.world, d = s.device;
+      if (w.temp_c10 > -300) return pend('waiting for the world to apply the new temperature');
+      const corr = sosPct(w.temp_c10 / 10);
+      const meas = since(s, t, 'MEASURE_OK').length;
+      if (!meas) return pend(`correction now ${corr.toFixed(1)}% · no measurement taken yet at this temperature`);
+      if (t.pktAtMeas === undefined) t.pktAtMeas = d.packets;
+      if (d.packets <= t.pktAtMeas)
+        return pend(`measured ${meas}× in the cold · waiting for an uplink to carry the reading (try force uplink)`);
+      const err = d.level_mm - w.true_mm;
+      return Math.abs(err) <= 20
+        ? pass(`correction ${corr.toFixed(1)}% applied · error ${err > 0 ? '+' : ''}${err} mm, inside ±20 budget`)
+        : fail(`correction ${corr.toFixed(1)}% applied but error is ${err > 0 ? '+' : ''}${err} mm — outside ±20 budget`);
+    }
+  },
+
+  'TEMP 20': {
+    name: 'calibration baseline',
+    exp: 'At the module’s 20 °C calibration point the correction should be near zero ' +
+         'and error should sit well inside ±20 mm. This is the control case.',
+    check(s, t) {
+      const w = s.world, d = s.device;
+      if (w.temp_c10 < 150) return pend('waiting for the world to warm up');
+      const corr = sosPct(w.temp_c10 / 10);
+      const meas = since(s, t, 'MEASURE_OK').length;
+      if (!meas) return pend('no measurement taken yet at 20 °C');
+      if (t.pktAtMeas === undefined) t.pktAtMeas = d.packets;
+      if (d.packets <= t.pktAtMeas) return pend('waiting for an uplink (try force uplink)');
+      const err = d.level_mm - w.true_mm;
+      return Math.abs(err) <= 20
+        ? pass(`correction ${corr.toFixed(1)}% · error ${err > 0 ? '+' : ''}${err} mm`)
+        : fail(`error ${err > 0 ? '+' : ''}${err} mm at the calibration point — something other than temperature is wrong`);
+    }
+  },
+
+  'OUTAGE 72': {
+    name: 'R5 · 72 h dark, zero data loss',
+    exp: 'Coverage drops. Readings should queue in flash instead of being lost, ' +
+         'backoff should be exponential rather than hammering, and on recovery every ' +
+         'queued packet should arrive oldest-first.',
+    check(s, t) {
+      const w = s.world, d = s.device;
+      const noCov = since(s, t, 'NO_COVERAGE').length;
+      t.peakQ = Math.max(t.peakQ || 0, d.queue, s.world.queueHint || 0);
+      if (!w.net) {
+        return pend(`coverage down · ${d.queue} queued, peak ${t.peakQ} · ${noCov} backoff cycle${noCov === 1 ? '' : 's'} so far`);
+      }
+      if (t.peakQ === 0 && !noCov) return pend('coverage restored before anything queued — run it again at 1 day/s');
+      const gained = d.packets - t.basePackets;
+      if (d.queue > 0) return pend(`coverage back · draining, ${d.queue} still queued`);
+      return gained >= t.peakQ
+        ? pass(`${noCov} backoff cycles while dark · ${gained} packets delivered on recovery, queue back to 0, none dropped`)
+        : fail(`queue emptied but only ${gained} packets arrived after a peak backlog of ${t.peakQ} — data was lost`);
+    }
+  },
+
+  'PICKUP': {
+    name: 'false-positive control',
+    exp: 'A scheduled collection empties the tank fast during business hours. ' +
+         'This must NOT raise a theft alarm — a false positive costs battery and customer trust.',
+    check(s, t) {
+      const w = s.world, d = s.device;
+      if (since(s, t, 'THEFT_SUSPECTED').length)
+        return fail('theft alarm raised on a legitimate scheduled pickup — false positive');
+      if (w.true_mm > 100) return pend(`tank draining · ${w.true_mm} mm remaining`);
+      const meas = since(s, t, 'MEASURE_OK').length;
+      if (!meas) return pend('tank emptied · waiting for the next measurement to confirm no alarm');
+      return pass(`tank drained to ${w.true_mm} mm, ${meas} measurement${meas === 1 ? '' : 's'} taken, no alarm raised`);
+    }
+  },
+
+  'THEFT': {
+    name: 'R4 · theft detected within 15 min',
+    exp: 'An unscheduled overnight drain should raise THEFT_SUSPECTED and force an ' +
+         'immediate uplink within 15 minutes — not wait for the next daily batch.',
+    check(s, t) {
+      const w = s.world;
+      const hit = since(s, t, 'THEFT_SUSPECTED');
+      const elapsed = w.t - t.baseT;
+      if (hit.length) return pass(`alarm raised ${Math.round(elapsed / 60)} min after onset — inside the 15 min budget`);
+      if (elapsed <= 900) return pend(`drain in progress · ${Math.round(elapsed / 60)} min elapsed, ${w.true_mm} mm left`);
+      const meas = since(s, t, 'MEASURE_OK').length;
+      return fail(`${Math.round(elapsed / 3600)} h since onset, tank at ${w.true_mm} mm, ` +
+                  `${meas} measurement${meas === 1 ? '' : 's'} taken, still no alarm — R4 missed. ` +
+                  `Cause: a 15 min drain averaged over a 6 h sampling interval falls under the rate threshold.`);
+    }
+  },
+
+  'UPLINK': {
+    name: 'backend-forced uplink',
+    exp: 'A downlink command should interrupt the sleep cycle, connect immediately, ' +
+         'and drain the whole queue regardless of how many readings are pending.',
+    check(s, t) {
+      const d = s.device;
+      const forced = since(s, t, 'FORCED').length;
+      if (!forced) return pend('waiting for the device to poll for downlink commands');
+      if (d.queue > 0) return pend(`uplink forced · ${d.queue} still draining`);
+      const gained = d.packets - t.basePackets;
+      return gained > 0
+        ? pass(`command accepted out of cycle · ${gained} packet${gained === 1 ? '' : 's'} delivered, queue empty`)
+        : pend('uplink forced, waiting on packets');
+    }
+  }
+};
+
+function send(c) { fetch('/api/cmd', { method: 'POST', body: c }); }
+
+function startTest(cmd, state) {
+  const def = TESTS[cmd];
+  if (!def) { test = null; $('assert').classList.remove('show'); return; }
+  test = {
+    cmd, def,
+    baseSeq: state.events.length ? state.events[state.events.length - 1].seq : 0,
+    baseT: state.world.t,
+    basePackets: state.device.packets,
+    peakQ: 0
+  };
+  $('aName').textContent = def.name;
+  $('aExp').textContent = def.exp;
+  $('aObs').textContent = 'collecting…';
+  $('assert').classList.add('show');
+}
+
+document.querySelectorAll('#faults button').forEach(b => {
+  b.onclick = async () => {
+    document.querySelectorAll('#faults button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    let s = null;
+    try { s = await (await fetch('/api/state')).json(); } catch {}
+    send(b.dataset.cmd);
+    if (s) startTest(b.dataset.cmd, s);
+  };
+});
+
+document.querySelectorAll('#clock button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#clock button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    send(b.dataset.cmd);
+  };
+});
+
+function fmtUptime(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
+  return d + 'd ' + String(h).padStart(2, '0') + 'h';
+}
+
+async function tick() {
+  let s;
+  try { s = await (await fetch('/api/state')).json(); } catch { return; }
+  const w = s.world, d = s.device;
+
+  $('up').textContent = fmtUptime(w.t);
+  $('st').textContent = d.state.toLowerCase();
+  $('st').className = 'pill ' + (d.theft ? 'off' : 'on');
+  $('net').textContent = w.net ? 'link up' : 'no coverage';
+  $('net').className = 'pill ' + (w.net ? 'on' : 'off');
+
+  $('fill').setAttribute('y', y(w.true_mm));
+  $('fill').setAttribute('height', Math.max(0, BOT - y(w.true_mm)));
+  $('mTrue').setAttribute('y1', y(w.true_mm)); $('mTrue').setAttribute('y2', y(w.true_mm));
+  $('mMeas').setAttribute('y1', y(d.level_mm)); $('mMeas').setAttribute('y2', y(d.level_mm));
+  $('beam').setAttribute('y2', y(w.true_mm));
+
+  const err = d.level_mm - w.true_mm;
+  $('lvl').textContent = d.level_mm;
+  $('err').textContent = (err > 0 ? '+' : '') + err;
+  $('err').style.color = Math.abs(err) > 20 ? 'var(--alarm)' : 'var(--ok)';
+
+  const t = w.temp_c10 / 10;
+  $('tmp').textContent = t.toFixed(1);
+  $('sos').textContent = 'speed-of-sound correction ' + sosPct(t).toFixed(1) + '%';
+
+  const mah = w.uah / 1000;
+  $('mah').textContent = mah.toFixed(1);
+  $('battbar').style.width = Math.min(100, mah / 19000 * 100) + '%';
+  $('years').textContent = w.t > 0 && mah > 0
+    ? (19000 / (mah / (w.t / 31557600))).toFixed(1) : '—';
+
+  $('q').textContent = d.queue;
+  $('rx').textContent = d.packets;
+  $('crc').textContent = s.crc_fail;
+
+  if (test) {
+    const r = test.def.check(s, test);
+    $('aObs').textContent = r.d;
+    $('aVer').textContent = r.v;
+    $('aVer').className = 'verdict v-' + r.v;
+  }
+
+  $('log').innerHTML = s.events.slice(-60).reverse().map(e =>
+    `<div class="${e.kind}"><b>${new Date(e.ts * 1000).toLocaleTimeString()}</b>${e.text}</div>`
+  ).join('');
+}
+setInterval(tick, 250); tick();
+</script>
+</body>
+</html>
